@@ -566,7 +566,7 @@
         <div class="hint">ΟΧΙ: ποσότητα = πωλήσεις περιόδου. ΝΑΙ: ποσότητα = πωλήσεις − τρέχον απόθεμα.</div>
         <div class="row2" style="margin-top:6px;align-items:center"><label style="flex:1;padding:7px 10px;border:1px dashed #1F4E78;border-radius:8px;cursor:pointer;font-size:13px;color:#1F4E78;font-weight:bold;text-align:center">📂 Απόθεμα WOLF (CSV)<input type="file" id="spo-wolf" accept=".csv,text/csv" style="display:none"></label></div>
         <div class="hint" id="spo-wolf-st"></div>
-        <div class="hint">Τρέχον απόθεμα = <b>WOLF «Σύνολο»</b> (Αποθήκη + Περίπτερο + Ληγμένα + Δρόμος), όχι το SimplyPOS. DIAMONT → Διακίνηση (WOLF) → Απόθεμα → «Λήψη (CSV)» και φορτώστε το αρχείο εδώ. Χρειάζεται όταν το πεδίο 2 = ΝΑΙ, το Όριο ασφαλείας = ΝΑΙ ή το πεδίο 6 = ΟΧΙ.</div></div>
+        <div class="hint">Τρέχον απόθεμα = <b>WOLF «Σύνολο»</b> (Αποθήκη + Περίπτερο + Ληγμένα + Δρόμος), όχι το SimplyPOS. <b>Ενημερώνεται αυτόματα κάθε ώρα</b> από την εργασία του SERVER. Μόνο αν χρειαστεί με το χέρι: DIAMONT → Διακίνηση (WOLF) → Απόθεμα → «Λήψη (CSV)» και φόρτωση εδώ.</div></div>
       <div class="fld"><span class="lbl"><span class="num">3</span>Φθηνότερος προμηθευτής</span>${seg('cheapest', saved.cheapest ?? true)}
         <div class="hint">ΝΑΙ: κάθε είδος στον προμηθευτή με το χαμηλότερο καθαρό κόστος. ΟΧΙ: τα είδη που έχουν κύριο προμηθευτή αυτόν που διαλέγετε παρακάτω· αν δεν διαλέξετε, στον κύριο προμηθευτή κάθε είδους.</div></div>
       <div class="fld"><span class="lbl"><span class="num">4</span>Παραγγελία μόνο αν οι πωλήσεις ξεπερνούν (τεμ.)</span>
@@ -643,11 +643,11 @@
   const wolfSt = () => { const w = store.get('wolfStock', null), el = $id('spo-wolf-st'); if (!el) return;
     if (!w || !w.map) { el.innerHTML = '<b style="color:#b71c1c">Δεν έχει φορτωθεί απόθεμα WOLF.</b>'; return; }
     const h = (Date.now() - w.at) / 36e5;
-    el.innerHTML = `<b style="color:${h > 24 ? '#b71c1c' : '#2e7d32'}">${h > 24 ? '⚠' : '✔'} Απόθεμα WOLF: ${w.n} είδη · ${esc(grDT(w.at))}</b>` + (h > 24 ? ' — παλιό, φορτώστε νέο CSV.' : '') + `<br><span style="font-size:11px">${esc(w.file || '')}</span>`; };
+    el.innerHTML = `<b style="color:${h > 3 ? '#b71c1c' : '#2e7d32'}">${h > 3 ? '⚠' : '✔'} Απόθεμα WOLF: ${w.n} είδη · ${esc(grDT(w.at))}</b>` + (h > 3 ? ' — πάνω από 3 ώρες: η αυτόματη ενημέρωση δεν έτρεξε (είναι ανοιχτός ο SERVER;).' : '') + `<br><span style="font-size:11px">${esc(w.file || '')}</span>`; };
   $id('spo-wolf').addEventListener('change', async (e) => { const fl = e.target.files && e.target.files[0]; if (!fl) return;
     try { const { map, n } = parseWolfCsv(await fl.text()); store.set('wolfStock', { map, n, at: fl.lastModified || Date.now(), file: fl.name, loaded: Date.now() }); wolfSt(); msg(`Φορτώθηκε απόθεμα WOLF: ${n} είδη.`); }
     catch (er) { msg(esc(er.message || er), true); } finally { e.target.value = ''; } });
-  wolfSt();
+  wolfSt(); window.addEventListener('storage', (e) => { if (e.key === 'spOrders.wolfStock') wolfSt(); });
   let meta;
   try {
     meta = await loadMeta();
@@ -677,7 +677,8 @@
     o.wolf = null; o.wolfInfo = '';
     if (o.subStock || o.safety || !o.overDesired) {   // χρειάζεται τρέχον απόθεμα → ΜΟΝΟ από WOLF
       const w = store.get('wolfStock', null);
-      if (!w || !w.map) throw new Error('Λείπει το απόθεμα WOLF. Στο DIAMONT → Διακίνηση (WOLF) → Απόθεμα πατήστε «Λήψη (CSV)» και φορτώστε το στο «📂 Απόθεμα WOLF (CSV)» (Ρυθμίσεις, πεδίο 2). Το απόθεμα του SimplyPOS δεν χρησιμοποιείται.');
+      if (!w || !w.map) throw new Error('Λείπει το απόθεμα WOLF. Περάστε το αυτόματο (εργασία SERVER «Απόθεμα WOLF → Παραγγελίες») ή με το χέρι: DIAMONT → Διακίνηση (WOLF) → Απόθεμα → «Λήψη (CSV)» → «📂 Απόθεμα WOLF (CSV)» (Ρυθμίσεις, πεδίο 2). Το απόθεμα του SimplyPOS δεν χρησιμοποιείται.');
+      if ((Date.now() - w.at) / 36e5 > 24) throw new Error(`Το απόθεμα WOLF είναι παλιό (${grDT(w.at)}). Η αυτόματη ενημέρωση του SERVER δεν έχει τρέξει — ελέγξτε ότι ο SERVER και ο Chrome είναι ανοιχτοί.`);
       o.wolf = w.map; o.wolfInfo = `${w.file || 'CSV'} · ${grDT(w.at)} · ${w.n} είδη`;
     }
     const NY = 5;   // Μ.Ο.: έως 5 προηγούμενα έτη
