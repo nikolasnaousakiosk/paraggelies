@@ -2,6 +2,8 @@
    Έκδοση 18/10/2026: Excel με τελικούς αριθμούς (χωρίς υπολογισμούς), γκρι στήλη ποσότητας,
    χωρίς είδη με ποσότητα 0, κίτρινο κελί «ΔΙΑΓΡΑΦΗ γραμμών με ποσότητα έως» στη Σύνοψη,
    επιλογή «Αφαίρεση τρέχοντος αποθέματος» (ΟΧΙ = ποσότητα = πωλήσεις περιόδου),
+   ΤΡΕΧΟΝ ΑΠΟΘΕΜΑ = WOLF «Σύνολο» (Αποθήκη+Περίπτερο+Ληγμένα+Δρόμος) από το CSV «WOLF_apothema_…» του DIAMONT (κανόνας χρήστη 10/12/2026)·
+   ΔΕΝ χρησιμοποιείται πια το απόθεμα (cstk) του SimplyPOS — χωρίς αρχείο WOLF δεν γίνεται υπολογισμός που χρειάζεται τρέχον απόθεμα,
    επιλογή «Κατασκευαστής» (τα είδη του κατασκευαστή παίρνονται από τη λίστα ειδών /Product/ProductListInfinite,
    γιατί το φίλτρο κατασκευαστή της αναφοράς πωλήσεων του SimplyPOS φέρνει λάθος είδη) + στήλη Κατασκευαστής,
    επιλογή «Εκτύπωση» (ΣΥΝΟΨΗ / ΣΥΝΟΛΙΚΗ / ΠΡΟΜΗΘΕΥΤΕΣ): A4 όρθιο, μόνο Κωδ. προμηθευτή, Είδος, Ποσότητα, Σύνολο με ΦΠΑ,
@@ -176,8 +178,11 @@
       const yv = sYs.map((m) => m[cd] || 0), yN = yv.filter((v) => v > 0).length;
       const yAvg = yN ? yv.reduce((a, v) => a + v, 0) / yN : 0;
       const base = o.avg2y ? yAvg : cur;
-      const cstk = Number(x.cstk) || 0, dstk = Number(x.dstk) || 0, rp = Number(x.rstk) || 0;   // rstk = «Όριο παραγγελίας» στο SimplyPOS
+      // Τρέχον απόθεμα = WOLF «Σύνολο» (10/12/2026)· το cstk του SimplyPOS ΔΕΝ χρησιμοποιείται
+      const inWolf = !!(o.wolf && Object.prototype.hasOwnProperty.call(o.wolf, cd));
+      const cstk = inWolf ? (Number(o.wolf[cd]) || 0) : 0, dstk = Number(x.dstk) || 0, rp = Number(x.rstk) || 0;   // rstk = «Όριο παραγγελίας» στο SimplyPOS
       const notes = [];
+      if (o.wolf && !inWolf) notes.push('Δεν υπάρχει στο απόθεμα WOLF — τρέχον απόθεμα 0.');
       // 1) κανονική παραγγελία από πωλήσεις (πεδία 1–6)
       let qSales = 0;
       if (base > o.minSales) {
@@ -305,6 +310,7 @@
       ['Κατάστημα', meta.active.name],
       ['Περίοδος πωλήσεων', `${isoToGr(o.from)} – ${isoToGr(o.to)}`],
       ['Αφαίρεση τρέχοντος αποθέματος', (o.subStock ? 'ΝΑΙ' : 'ΟΧΙ (ποσότητα = πωλήσεις)') + (o.safety ? ' · Όριο ασφαλείας: ΝΑΙ (τρέχον < όριο παραγγελίας → πωλήσεις περιόδου' + (o.subStock ? ' − τρέχον' : '') + ', κρατιέται η μεγαλύτερη ποσότητα)' : '')],
+      ['Τρέχον απόθεμα', o.wolfInfo ? `WOLF Σύνολο (Αποθήκη + Περίπτερο + Ληγμένα + Δρόμος) — ${o.wolfInfo}` : 'Δεν χρησιμοποιήθηκε'],
       ['Μ.Ο. πωλήσεων ίδιας περιόδου (έως 5 προηγούμενα έτη)', o.avg2y ? `ΝΑΙ — ${periods.yrs.join(' · ')} · διαιρείται με όσα έτη είχε πωλήσεις το είδος` : 'ΟΧΙ'],
       ['Φθηνότερος προμηθευτής', o.cheapest ? 'ΝΑΙ' : (o.vendor ? 'ΟΧΙ — είδη με κύριο προμηθευτή: ' + (meta.vendors[o.vendor] || o.vendor) : 'ΟΧΙ (κύριος προμηθευτής κάθε είδους)')],
       ['Παραγγελία μόνο αν πωλήσεις >', `${o.minSales} τεμ.`],
@@ -331,7 +337,7 @@
     dt.getCell('A3').font = { name: F, size: 9, color: { argb: 'FF595959' } };
     header(dt, 4, ['Κωδ. προμηθευτή', 'Είδος', 'Ποσότητα παραγγελίας', 'Σύνολο με ΦΠΑ', 'Προμηθευτής', 'Κωδ. SimplyPOS',
       `Πωλήσεις ${periods.cur}`, 'Μ.Ο. ίδιας περιόδου προηγ. ετών', 'Έτη με πωλήσεις (από 5)', 'Βάση (τεμ.)',
-      'Τρέχον απόθεμα', 'Επιθυμητό απόθεμα', 'Τιμή καταλόγου', 'Έκπτωση', 'Καθαρό κόστος', 'Καθαρή αξία', 'ΦΠΑ',
+      'Τρέχον απόθεμα (WOLF Σύνολο)', 'Επιθυμητό απόθεμα', 'Τιμή καταλόγου', 'Έκπτωση', 'Καθαρό κόστος', 'Καθαρή αξία', 'ΦΠΑ',
       'Κύριος προμηθευτής', 'Καθαρό κόστος κύριου', 'Εξοικονόμηση έναντι κύριου', 'Σημείωση', 'Κατασκευαστής', 'Α/Α (φίλτρο)', 'Κλειδί (φίλτρο)',
       'Τεμ. ανά κιβώτιο', 'Κιβώτια', 'Ποσότητα πριν τη στρογγυλοποίηση', 'Χωρίς πωλήσεις', 'Εμφάνιση (φίλτρο)'],
       [15, 46, 11, 13, 24, 10, 11, 11, 11, 10, 10, 10, 12, 9, 12, 12, 7, 24, 12, 13, 50, 26, 8, 10, 10, 9, 13, 16, 8]);
@@ -557,7 +563,10 @@
           ${[7, 10, 14, 30].map((d) => `<button type="button" class="spo-q" data-d="${d}" style="flex:1;padding:5px;border:1px solid #c5ced8;border-radius:6px;background:#f5f7fa;cursor:pointer;font-size:12px">${d} ημ.</button>`).join('')}
         </div></div>
       <div class="fld"><span class="lbl"><span class="num">2</span>Αφαίρεση τρέχοντος αποθέματος</span>${seg('subStock', saved.subStock ?? false)}
-        <div class="hint">ΟΧΙ: ποσότητα = πωλήσεις περιόδου. ΝΑΙ: ποσότητα = πωλήσεις − τρέχον απόθεμα.</div></div>
+        <div class="hint">ΟΧΙ: ποσότητα = πωλήσεις περιόδου. ΝΑΙ: ποσότητα = πωλήσεις − τρέχον απόθεμα.</div>
+        <div class="row2" style="margin-top:6px;align-items:center"><label style="flex:1;padding:7px 10px;border:1px dashed #1F4E78;border-radius:8px;cursor:pointer;font-size:13px;color:#1F4E78;font-weight:bold;text-align:center">📂 Απόθεμα WOLF (CSV)<input type="file" id="spo-wolf" accept=".csv,text/csv" style="display:none"></label></div>
+        <div class="hint" id="spo-wolf-st"></div>
+        <div class="hint">Τρέχον απόθεμα = <b>WOLF «Σύνολο»</b> (Αποθήκη + Περίπτερο + Ληγμένα + Δρόμος), όχι το SimplyPOS. DIAMONT → Διακίνηση (WOLF) → Απόθεμα → «Λήψη (CSV)» και φορτώστε το αρχείο εδώ. Χρειάζεται όταν το πεδίο 2 = ΝΑΙ, το Όριο ασφαλείας = ΝΑΙ ή το πεδίο 6 = ΟΧΙ.</div></div>
       <div class="fld"><span class="lbl"><span class="num">3</span>Φθηνότερος προμηθευτής</span>${seg('cheapest', saved.cheapest ?? true)}
         <div class="hint">ΝΑΙ: κάθε είδος στον προμηθευτή με το χαμηλότερο καθαρό κόστος. ΟΧΙ: τα είδη που έχουν κύριο προμηθευτή αυτόν που διαλέγετε παρακάτω· αν δεν διαλέξετε, στον κύριο προμηθευτή κάθε είδους.</div></div>
       <div class="fld"><span class="lbl"><span class="num">4</span>Παραγγελία μόνο αν οι πωλήσεις ξεπερνούν (τεμ.)</span>
@@ -614,6 +623,31 @@
     window.addEventListener('mouseup', () => { on = false; }); })();
 
   const msg = (html, err) => { const m = $id('spo-msg'); m.className = 'msg' + (err ? ' err' : ''); m.innerHTML = html; };
+  // ---------- Απόθεμα WOLF «Σύνολο» (CSV του DIAMONT, 10/12/2026) ----------
+  const grDT = (t) => { const d = new Date(t); const z = (n) => String(n).padStart(2, '0'); return `${z(d.getDate())}/${z(d.getMonth() + 1)}/${d.getFullYear()} ${z(d.getHours())}:${z(d.getMinutes())}`; };
+  function parseWolfCsv(txt) {
+    txt = String(txt || '').replace(/^\ufeff/, '');
+    const rows = []; let row = [], f = '', q = false;
+    for (let i = 0; i < txt.length; i++) { const c = txt[i];
+      if (q) { if (c === '"') { if (txt[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; continue; }
+      if (c === '"') q = true; else if (c === ';') { row.push(f); f = ''; } else if (c === '\n' || c === '\r') { if (c === '\r' && txt[i + 1] === '\n') i++; row.push(f); rows.push(row); row = []; f = ''; } else f += c; }
+    if (f !== '' || row.length) { row.push(f); rows.push(row); }
+    const h = (rows.shift() || []).map((x) => x.trim());
+    const iC = h.findIndex((x) => /Κωδικός/i.test(x)), iT = h.findIndex((x) => /^Σύνολο$/i.test(x));
+    if (iC < 0 || iT < 0) throw new Error('Δεν είναι αρχείο αποθέματος WOLF (λείπουν οι στήλες «Κωδικός SimplyPOS» / «Σύνολο»).');
+    const map = {}; let n = 0;
+    rows.forEach((r) => { const cd = String(r[iC] || '').trim(); if (!cd) return; const v = Number(String(r[iT] || '0').replace(',', '.')); map[cd] = (map[cd] || 0) + (isFinite(v) ? v : 0); n++; });
+    if (!n) throw new Error('Το αρχείο WOLF δεν έχει είδη.');
+    return { map, n };
+  }
+  const wolfSt = () => { const w = store.get('wolfStock', null), el = $id('spo-wolf-st'); if (!el) return;
+    if (!w || !w.map) { el.innerHTML = '<b style="color:#b71c1c">Δεν έχει φορτωθεί απόθεμα WOLF.</b>'; return; }
+    const h = (Date.now() - w.at) / 36e5;
+    el.innerHTML = `<b style="color:${h > 24 ? '#b71c1c' : '#2e7d32'}">${h > 24 ? '⚠' : '✔'} Απόθεμα WOLF: ${w.n} είδη · ${esc(grDT(w.at))}</b>` + (h > 24 ? ' — παλιό, φορτώστε νέο CSV.' : '') + `<br><span style="font-size:11px">${esc(w.file || '')}</span>`; };
+  $id('spo-wolf').addEventListener('change', async (e) => { const fl = e.target.files && e.target.files[0]; if (!fl) return;
+    try { const { map, n } = parseWolfCsv(await fl.text()); store.set('wolfStock', { map, n, at: fl.lastModified || Date.now(), file: fl.name, loaded: Date.now() }); wolfSt(); msg(`Φορτώθηκε απόθεμα WOLF: ${n} είδη.`); }
+    catch (er) { msg(esc(er.message || er), true); } finally { e.target.value = ''; } });
+  wolfSt();
   let meta;
   try {
     meta = await loadMeta();
@@ -640,6 +674,12 @@
 
   async function run(o, download) {
     if (!o.from || !o.to || o.from > o.to) throw new Error('Ελέγξτε τις ημερομηνίες (από ≤ έως).');
+    o.wolf = null; o.wolfInfo = '';
+    if (o.subStock || o.safety || !o.overDesired) {   // χρειάζεται τρέχον απόθεμα → ΜΟΝΟ από WOLF
+      const w = store.get('wolfStock', null);
+      if (!w || !w.map) throw new Error('Λείπει το απόθεμα WOLF. Στο DIAMONT → Διακίνηση (WOLF) → Απόθεμα πατήστε «Λήψη (CSV)» και φορτώστε το στο «📂 Απόθεμα WOLF (CSV)» (Ρυθμίσεις, πεδίο 2). Το απόθεμα του SimplyPOS δεν χρησιμοποιείται.');
+      o.wolf = w.map; o.wolfInfo = `${w.file || 'CSV'} · ${grDT(w.at)} · ${w.n} είδη`;
+    }
     const NY = 5;   // Μ.Ο.: έως 5 προηγούμενα έτη
     const yrs = Array.from({ length: NY }, (_, i) => [isoShiftYear(o.from, -(i + 1)), isoShiftYear(o.to, -(i + 1))]);
     const periods = { cur: `${isoToGr(o.from)}–${isoToGr(o.to)}`, yrs: yrs.map((y) => `${isoToGr(y[0])}–${isoToGr(y[1])}`) };
