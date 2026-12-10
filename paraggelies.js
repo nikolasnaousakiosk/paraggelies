@@ -4,6 +4,8 @@
    επιλογή «Αφαίρεση τρέχοντος αποθέματος» (ΟΧΙ = ποσότητα = πωλήσεις περιόδου),
    ΤΡΕΧΟΝ ΑΠΟΘΕΜΑ = WOLF «Σύνολο» (Αποθήκη+Περίπτερο+Ληγμένα+Δρόμος) από το CSV «WOLF_apothema_…» του DIAMONT (κανόνας χρήστη 10/12/2026)·
    ΔΕΝ χρησιμοποιείται πια το απόθεμα (cstk) του SimplyPOS — χωρίς αρχείο WOLF δεν γίνεται υπολογισμός που χρειάζεται τρέχον απόθεμα,
+   ΠΩΛΗΣΕΙΣ = SimplyPOS + ΧΑΜΕΛΕΩΝ εκτός SimplyPOS (κανόνας χρήστη 10/12/2026): όσες αποδείξεις του ΧΑΜΕΛΕΩΝΤΑ δεν στάλθηκαν στο SimplyPOS
+   προστίθενται στις πωλήσεις της περιόδου (localStorage «spOrders.xamSales» — το γράφει κάθε ώρα η εργασία του SERVER· μόνο KIOSK),
    επιλογή «Κατασκευαστής» (τα είδη του κατασκευαστή παίρνονται από τη λίστα ειδών /Product/ProductListInfinite,
    γιατί το φίλτρο κατασκευαστή της αναφοράς πωλήσεων του SimplyPOS φέρνει λάθος είδη) + στήλη Κατασκευαστής,
    επιλογή «Εκτύπωση» (ΣΥΝΟΨΗ / ΣΥΝΟΛΙΚΗ / ΠΡΟΜΗΘΕΥΤΕΣ): A4 όρθιο, μόνο Κωδ. προμηθευτή, Είδος, Ποσότητα, Σύνολο με ΦΠΑ,
@@ -57,6 +59,17 @@
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const store = { get(k, d) { try { const v = localStorage.getItem('spOrders.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
                   set(k, v) { try { localStorage.setItem('spOrders.' + k, JSON.stringify(v)); } catch (e) {} } };
+  // ---------- Πωλήσεις ΧΑΜΕΛΕΩΝ εκτός SimplyPOS (κανόνας χρήστη 10/12/2026) ----------
+  // Ο ΧΑΜΕΛΕΩΝ κρατάει στις δικές του «πωλήσεις» ΜΟΝΟ όσες αποδείξεις ΔΕΝ στάλθηκαν στο SimplyPOS (όσες στέλνονται δεν γράφονται εκεί),
+  // άρα δεν υπάρχουν στην αναφορά πωλήσεων του SimplyPOS και δεν μετρούν διπλά. Η εργασία του SERVER τις περνά κάθε ώρα στο
+  // localStorage «spOrders.xamSales» = { store, at, since, days: { 'ΕΕΕΕ-ΜΜ-ΗΗ': { κωδικός SimplyPOS: τεμάχια } }, terms, unk }.
+  const XAM_OLD_H = 14;   // η εργασία τρέχει 07:26–21:26· πάνω από 14 ώρες = δεν έτρεξε
+  const xamGet = () => { const x = store.get('xamSales', null); return x && x.at && x.days && typeof x.days === 'object' ? x : null; };
+  const xamFor = (x, a, b) => { const q = {}; let n = 0;
+    Object.keys(x.days).forEach((d) => { if (d < a || d > b) return;
+      Object.entries(x.days[d] || {}).forEach(([cd, v]) => { v = Number(v) || 0; if (!v) return; q[cd] = r4((q[cd] || 0) + v); n += v; }); });
+    return { q, n: r4(n) }; };
+  const fmtQ = (v) => (Math.round((v || 0) * 100) / 100).toLocaleString('el-GR');
 
   function param(obj, prefix) { // jQuery-style serializer
     const out = [];
@@ -309,6 +322,7 @@
     const settingsTxt = [
       ['Κατάστημα', meta.active.name],
       ['Περίοδος πωλήσεων', `${isoToGr(o.from)} – ${isoToGr(o.to)}`],
+      ['Πωλήσεις ΧΑΜΕΛΕΩΝ εκτός SimplyPOS', o.xamInfo || 'Δεν χρησιμοποιήθηκαν'],
       ['Αφαίρεση τρέχοντος αποθέματος', (o.subStock ? 'ΝΑΙ' : 'ΟΧΙ (ποσότητα = πωλήσεις)') + (o.safety ? ' · Όριο ασφαλείας: ΝΑΙ (τρέχον < όριο παραγγελίας → πωλήσεις περιόδου' + (o.subStock ? ' − τρέχον' : '') + ', κρατιέται η μεγαλύτερη ποσότητα)' : '')],
       ['Τρέχον απόθεμα', o.wolfInfo ? `WOLF Σύνολο (Αποθήκη + Περίπτερο + Ληγμένα + Δρόμος) — ${o.wolfInfo}` : 'Δεν χρησιμοποιήθηκε'],
       ['Μ.Ο. πωλήσεων ίδιας περιόδου (έως 5 προηγούμενα έτη)', o.avg2y ? `ΝΑΙ — ${periods.yrs.join(' · ')} · διαιρείται με όσα έτη είχε πωλήσεις το είδος` : 'ΟΧΙ'],
@@ -562,7 +576,9 @@
         <div class="row2"><input type="date" id="spo-from" value="${isoOf(f0)}"><input type="date" id="spo-to" value="${isoOf(y)}"></div>
         <div class="row2" style="margin-top:6px;gap:6px">
           ${[7, 10, 14, 30].map((d) => `<button type="button" class="spo-q" data-d="${d}" style="flex:1;padding:5px;border:1px solid #c5ced8;border-radius:6px;background:#f5f7fa;cursor:pointer;font-size:12px">${d} ημ.</button>`).join('')}
-        </div></div>
+        </div>
+        <div class="hint" id="spo-xam-st"></div>
+        <div class="hint">Πωλήσεις = <b>SimplyPOS + ΧΑΜΕΛΕΩΝ εκτός SimplyPOS</b> (όσες αποδείξεις του ΧΑΜΕΛΕΩΝΤΑ δεν στάλθηκαν στο SimplyPOS). Ενημερώνονται αυτόματα κάθε ώρα από την εργασία του SERVER.</div></div>
       <div class="fld"><span class="lbl"><span class="num">2</span>Αφαίρεση τρέχοντος αποθέματος</span>${seg('subStock', saved.subStock ?? false)}
         <div class="hint">ΟΧΙ: ποσότητα = πωλήσεις περιόδου. ΝΑΙ: ποσότητα = πωλήσεις − τρέχον απόθεμα.</div>
         <div class="row2" style="margin-top:6px;align-items:center"><label style="flex:1;padding:7px 10px;border:1px dashed #1F4E78;border-radius:8px;cursor:pointer;font-size:13px;color:#1F4E78;font-weight:bold;text-align:center">📂 Απόθεμα WOLF (CSV)<input type="file" id="spo-wolf" accept=".csv,text/csv" style="display:none"></label></div>
@@ -649,6 +665,18 @@
     try { const { map, n } = parseWolfCsv(await fl.text()); store.set('wolfStock', { map, n, at: fl.lastModified || Date.now(), file: fl.name, loaded: Date.now() }); wolfSt(); msg(`Φορτώθηκε απόθεμα WOLF: ${n} είδη.`); }
     catch (er) { msg(esc(er.message || er), true); } finally { e.target.value = ''; } });
   wolfSt(); window.addEventListener('storage', (e) => { if (e.key === 'spOrders.wolfStock') wolfSt(); });
+  // ---------- Πωλήσεις ΧΑΜΕΛΕΩΝ εκτός SimplyPOS: κατάσταση στοιχείων ----------
+  const xamSt = () => { const x = xamGet(), el = $id('spo-xam-st'); if (!el) return;
+    if (!x) { el.innerHTML = '<b style="color:#b71c1c">⚠ Δεν υπάρχουν στοιχεία ΧΑΜΕΛΕΩΝ — οι πωλήσεις θα είναι μόνο του SimplyPOS.</b>'; return; }
+    const old = (Date.now() - x.at) / 36e5 > XAM_OLD_H;
+    el.innerHTML = `<b style="color:${old ? '#b71c1c' : '#2e7d32'}">${old ? '⚠' : '✔'} Πωλήσεις ΧΑΜΕΛΕΩΝ εκτός SimplyPOS: ${Object.keys(x.days).length} ημέρες · ${esc(grDT(x.at))}</b>` + (old ? ' — παλιά στοιχεία: η αυτόματη ενημέρωση δεν έτρεξε (είναι ανοιχτός ο SERVER;).' : ''); };
+  const xamHtml = (o) => { const x = o && o.xam; if (!x || x.state === 'other') return '';
+    const box = (t) => `<div style="margin-top:4px;padding:6px 8px;border-radius:6px;background:#fde2e2;color:#b71c1c">⚠ ${t}</div>`;
+    if (x.state === 'none') return box('<b>Δεν υπάρχουν στοιχεία ΧΑΜΕΛΕΩΝ</b> — οι πωλήσεις είναι μόνο του SimplyPOS (η εργασία του SERVER δεν έχει τρέξει).');
+    const core = x.n > 0 ? `Πωλήσεις ΧΑΜΕΛΕΩΝ εκτός SimplyPOS: <b>+${fmtQ(x.n)} τεμ.</b> σε ${x.items} είδη` : 'Πωλήσεις ΧΑΜΕΛΕΩΝ εκτός SimplyPOS: καμία στην περίοδο';
+    return x.state === 'old' ? box(`${core} — <b>παλιά στοιχεία (${esc(grDT(x.at))})</b>: η εργασία του SERVER δεν έτρεξε.`)
+      : `<div>${core} <span style="font-size:11px;opacity:.8">(ενημέρωση ${esc(grDT(x.at))})</span></div>`; };
+  xamSt(); window.addEventListener('storage', (e) => { if (e.key === 'spOrders.xamSales') xamSt(); });
   let meta;
   try {
     meta = await loadMeta();
@@ -692,6 +720,20 @@
       bid ? brandProductIds(bid) : Promise.resolve(null),
       ...(o.avg2y ? yrs.map((y) => salesByCode(y[0], y[1], meta.active.id)) : [])
     ]);
+    // Πωλήσεις ΧΑΜΕΛΕΩΝ εκτός SimplyPOS (10/12/2026): προστίθενται στις πωλήσεις της περιόδου και των ίδιων περιόδων προηγούμενων ετών.
+    // Μόνο για το κατάστημα των στοιχείων (KIOSK)· για άλλο κατάστημα δεν προστίθεται τίποτα.
+    const xam = xamGet(), xamMine = !!xam && String(xam.store || '') === String(meta.active.id);
+    o.xam = { state: !xam ? 'none' : (xamMine ? 'ok' : 'other'), at: xam ? xam.at : 0, n: 0, items: 0, by: {} };
+    if (xamMine) {
+      const addX = (sl, a, b) => { const x = xamFor(xam, a, b); Object.entries(x.q).forEach(([cd, v]) => { sl.q[cd] = r4((sl.q[cd] || 0) + v); }); return x; };
+      const xc = addX(sCur, o.from, o.to); o.xam.n = xc.n; o.xam.by = xc.q; o.xam.items = Object.keys(xc.q).length;
+      sYs.forEach((sl, i) => addX(sl, yrs[i][0], yrs[i][1]));
+      if ((Date.now() - xam.at) / 36e5 > XAM_OLD_H) o.xam.state = 'old';
+    }
+    o.xamInfo = o.xam.state === 'none' ? 'ΔΕΝ προστέθηκαν — δεν υπάρχουν στοιχεία (εργασία SERVER)· οι πωλήσεις είναι μόνο του SimplyPOS'
+      : o.xam.state === 'other' ? 'Δεν αφορούν αυτό το κατάστημα'
+      : `Προστέθηκαν στις πωλήσεις: ${fmtQ(o.xam.n)} τεμ. σε ${o.xam.items} είδη (όλο το κατάστημα) — ενημέρωση ${grDT(o.xam.at)}` + (o.xam.state === 'old' ? ' — ΠΡΟΣΟΧΗ: παλιά στοιχεία, η εργασία του SERVER δεν έτρεξε' : '')
+        + (xam && xam.since && o.from < xam.since ? ` — μόνο από ${isoToGr(xam.since)} (πριν από τότε μόνο SimplyPOS)` : '');
     // κατασκευαστής ανά είδος: χωρίς φίλτρο = αυτός που δείχνει η αναφορά· με φίλτρο = ο επιλεγμένος
     const brandOf = Object.assign({}, ...sYs.slice().reverse().map((s) => s.b), sCur.b);
     if (bid) {
@@ -770,9 +812,10 @@
     try {
       const { res, fname, buf } = await run(o, true);
       const sum = (k) => res.rows.reduce((a, r) => a + k(r), 0);
-      if (!res.rows.length) { msg('Δεν βγήκε καμία γραμμή παραγγελίας με αυτές τις επιλογές. Το Excel κατέβηκε κενό.'); }
+      if (!res.rows.length) { msg('Δεν βγήκε καμία γραμμή παραγγελίας με αυτές τις επιλογές. Το Excel κατέβηκε κενό.' + xamHtml(o)); }
       else msg(`<div class="big">✔ ${esc(fname)}</div>
         <div>${res.rows.length} είδη · ${fmtInt(sum((r) => r.q))} τεμ. · ${res.vorder.length} προμηθευτές</div>
+        ${xamHtml(o)}
         ${res.rows.some((r) => r.ns) ? `<div style="margin-top:4px;padding:6px 8px;border-radius:6px;background:#fde2e2;color:#b71c1c">⚠ <b>${res.rows.filter((r) => r.ns).length} είδη κάτω από το όριο χωρίς πωλήσεις</b> — στο Excel με ποσότητα 0, σε κόκκινο. Δεν πάνε σε e-mail / καλάθι.</div>` : ''}
         <div>Καθαρή αξία <b>${fmtEur(sum((r) => r.val))}</b> · με ΦΠΑ <b>${fmtEur(sum((r) => r.gross))}</b></div>
         <table>${res.vorder.slice(0, 12).map((v) => `<tr><td>${esc(v)}</td><td class="r">${fmtEur(res.tot[v])}</td></tr>`).join('')}
