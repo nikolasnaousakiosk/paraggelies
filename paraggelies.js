@@ -320,7 +320,8 @@
       ['Στρογγυλοποίηση κιβωτίων', o.boxRound ? 'ΝΑΙ — στο πλησιέστερο κιβώτιο (πεδίο «Ποσότητα» στις Πληροφορίες του είδους· χωρίς τιμή = ως έχει)' : 'ΟΧΙ'],
       ['Εκτύπωση', printTxt[o.print] || printTxt.vendors]
     ];
-    const SM_DEL = 13, SM_HDR = 17, SM_S = 18;           // γραμμές Σύνοψης
+    // γραμμές Σύνοψης: το κίτρινο κελί μπαίνει ΚΑΤΩ από τις ρυθμίσεις (γραμμές 2…), ποτέ πάνω τους (διόρθωση 10/12/2026)
+    const SM_DEL = Math.max(13, settingsTxt.length + 2), SM_HDR = SM_DEL + 4, SM_S = SM_DEL + 5;
     const THR = `Σύνοψη!$B$${SM_DEL}`;                     // κίτρινο κελί διαγραφής
     const sm = wb.addWorksheet('Σύνοψη', { views: [{ state: 'frozen', ySplit: SM_HDR }] });
     const dt = wb.addWorksheet('Δεδομένα', { views: [{ state: 'frozen', xSplit: 4, ySplit: 4 }] });
