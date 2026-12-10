@@ -196,8 +196,6 @@
       const cstk = inWolf ? (Number(o.wolf[cd]) || 0) : 0, dstk = Number(x.dstk) || 0, rp = Number(x.rstk) || 0;   // rstk = «Όριο παραγγελίας» στο SimplyPOS
       const notes = [];
       if (o.wolf && !inWolf) notes.push('Δεν υπάρχει στο απόθεμα WOLF — τρέχον απόθεμα 0.');
-      const xq = (o.xam && o.xam.by && o.xam.by[cd]) || 0;   // τεμάχια ΧΑΜΕΛΕΩΝ εκτός SimplyPOS μέσα στις πωλήσεις της περιόδου
-      if (xq) notes.push(`Στις πωλήσεις περιλαμβάνονται ${fmtQ(xq)} τεμ. ΧΑΜΕΛΕΩΝ εκτός SimplyPOS.`);
       // 1) κανονική παραγγελία από πωλήσεις (πεδία 1–6)
       let qSales = 0;
       if (base > o.minSales) {
