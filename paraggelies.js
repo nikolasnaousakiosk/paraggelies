@@ -341,8 +341,8 @@
     const dt = wb.addWorksheet('Δεδομένα', { views: [{ state: 'frozen', xSplit: 4, ySplit: 4 }] });
 
     // ---- Δεδομένα (όλα τελικοί αριθμοί) — οι 4 πρώτες στήλες είναι αυτές που τυπώνονται ----
-    // A Κωδ.προμ · B Είδος · C Ποσότητα · D Σύνολο με ΦΠΑ · E Προμηθευτής · F Κωδ.SimplyPOS · G-I Πωλήσεις · J Βάση
-    // K Τρέχον · L Επιθυμητό · M Τιμή · N Έκπτωση · O Καθ.κόστος · P Καθ.αξία · Q ΦΠΑ · R Κύριος · S Κόστος κύριου
+    // A Κωδ.προμ · B Είδος · C Ποσότητα · D Σύνολο με ΦΠΑ · E Προμηθευτής · F Πωλήσεις · G Τρέχον (WOLF Σύνολο) · H Επιθυμητό
+    // I Μ.Ο. · J Έτη · K Βάση · L Κωδ.SimplyPOS (σειρά E–H: εντολή χρήστη 20/12/2026) · M Τιμή · N Έκπτωση · O Καθ.κόστος · P Καθ.αξία · Q ΦΠΑ · R Κύριος · S Κόστος κύριου
     // T Εξοικονόμηση · U Σημείωση · V Κατασκευαστής · W Α/Α (φίλτρο) · X Κλειδί (φίλτρο)
     dt.getCell('A1').value = `Παραγγελίες — ${meta.active.name} — πωλήσεις ${isoToGr(o.from)}–${isoToGr(o.to)}`;
     dt.getCell('A1').font = { name: F, bold: true, size: 14 };
@@ -350,17 +350,17 @@
     dt.getCell('A2').font = { name: F, italic: true };
     dt.getCell('A3').value = stampTxt;
     dt.getCell('A3').font = { name: F, size: 9, color: { argb: 'FF595959' } };
-    header(dt, 4, ['Κωδ. προμηθευτή', 'Είδος', 'Ποσότητα παραγγελίας', 'Σύνολο με ΦΠΑ', 'Προμηθευτής', 'Κωδ. SimplyPOS',
-      `Πωλήσεις ${periods.cur}`, 'Μ.Ο. ίδιας περιόδου προηγ. ετών', 'Έτη με πωλήσεις (από 5)', 'Βάση (τεμ.)',
-      'Τρέχον απόθεμα (WOLF Σύνολο)', 'Επιθυμητό απόθεμα', 'Τιμή καταλόγου', 'Έκπτωση', 'Καθαρό κόστος', 'Καθαρή αξία', 'ΦΠΑ',
+    header(dt, 4, ['Κωδ. προμηθευτή', 'Είδος', 'Ποσότητα παραγγελίας', 'Σύνολο με ΦΠΑ', 'Προμηθευτής',
+      `Πωλήσεις ${periods.cur}`, 'Τρέχον απόθεμα (WOLF Σύνολο)', 'Επιθυμητό απόθεμα',
+      'Μ.Ο. ίδιας περιόδου προηγ. ετών', 'Έτη με πωλήσεις (από 5)', 'Βάση (τεμ.)', 'Κωδ. SimplyPOS', 'Τιμή καταλόγου', 'Έκπτωση', 'Καθαρό κόστος', 'Καθαρή αξία', 'ΦΠΑ',
       'Κύριος προμηθευτής', 'Καθαρό κόστος κύριου', 'Εξοικονόμηση έναντι κύριου', 'Σημείωση', 'Κατασκευαστής', 'Α/Α (φίλτρο)', 'Κλειδί (φίλτρο)',
       'Τεμ. ανά κιβώτιο', 'Κιβώτια', 'Ποσότητα πριν τη στρογγυλοποίηση', 'Χωρίς πωλήσεις', 'Εμφάνιση (φίλτρο)'],
-      [15, 46, 11, 13, 24, 10, 11, 11, 11, 10, 10, 10, 12, 9, 12, 12, 7, 24, 12, 13, 50, 26, 8, 10, 10, 9, 13, 16, 8]);
+      [15, 46, 11, 13, 24, 11, 11, 11, 11, 11, 10, 10, 12, 9, 12, 12, 7, 24, 12, 13, 50, 26, 8, 10, 10, 9, 13, 16, 8]);
     const S = 5, E = Math.max(S, S + res.rows.length - 1);
     const BLACK = { name: F }, HELP = { name: F, size: 8, color: { argb: 'FF808080' } };
     res.rows.forEach((r, i) => {
       const n = S + i;
-      const vals = [r.code, r.nm, r.q, r.gross, r.vn, r.cd, r.cur, o.avg2y ? r4(r.yAvg) : '', o.avg2y ? r.yN : '', r4(r.base), r.cstk, r.dstk, r4(r.cost), r.disc, r.net,
+      const vals = [r.code, r.nm, r.q, r.gross, r.vn, r.cur, r.cstk, r.dstk, o.avg2y ? r4(r.yAvg) : '', o.avg2y ? r.yN : '', r4(r.base), r.cd, r4(r.cost), r.disc, r.net,
         r.val, r.vat, r.mvn, r.mnet == null ? '' : r.mnet, r.save == null ? '' : r.save, r.note, r.br || ''];
       const row = dt.getRow(n);
       vals.forEach((v, j) => { const c = row.getCell(j + 1); c.value = v; c.border = border; c.font = BLACK; });
@@ -369,7 +369,7 @@
       row.getCell(4).value = { formula: `ROUND(C${n}*O${n}*(1+Q${n}),2)`, result: r.gross };
       row.getCell(16).value = { formula: `ROUND(C${n}*O${n},2)`, result: r.val };
       if (r.save != null) row.getCell(20).value = { formula: `IF(S${n}="","",ROUND((S${n}-O${n})*C${n},2))`, result: r.save };
-      [[3, QTY], [4, EUR], [7, QTY], [8, '#,##0.0'], [9, QTY], [10, '#,##0.0'], [11, QTY], [12, QTY], [13, EUR4], [14, PCT], [15, EUR4], [16, EUR], [17, PCT], [19, EUR4], [20, EUR]]
+      [[3, QTY], [4, EUR], [6, QTY], [7, QTY], [8, QTY], [9, '#,##0.0'], [10, QTY], [11, '#,##0.0'], [13, EUR4], [14, PCT], [15, EUR4], [16, EUR], [17, PCT], [19, EUR4], [20, EUR]]
         .forEach(([j, f]) => { row.getCell(j).numFmt = f; });
       const nc = row.getCell(21); nc.alignment = { wrapText: true, vertical: 'top' };
       if (r.note) nc.font = { name: F, size: 9, color: { argb: 'FFC00000' } };
