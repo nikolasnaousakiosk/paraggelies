@@ -612,6 +612,7 @@
         <div class="hint">Μόνο είδη αυτού του κατασκευαστή (όπως είναι δηλωμένος στο είδος στο SimplyPOS).</div></div>
       <div class="fld"><span class="lbl">Προμηθευτής (προαιρετικό)</span><select id="spo-vendor"><option value="">Όλοι οι προμηθευτές</option></select>
         <div class="hint">Με «Φθηνότερος = ΟΧΙ»: μόνο τα είδη που έχουν αυτόν τον προμηθευτή ως κύριο στο SimplyPOS. Με «ΝΑΙ»: μόνο όσα είναι φθηνότερα σε αυτόν.</div></div>
+      <div id="spo-last" style="display:none;margin:0 0 10px;padding:9px 11px;border-radius:8px;background:#eaf2fb;border:1px solid #c6daf0;font-size:13px;line-height:1.45"></div>
       <button type="button" class="go" id="spo-go" disabled>ΔΗΜΙΟΥΡΓΙΑ EXCEL</button></details>
       <div class="msg" id="spo-msg"></div>
     </div>
@@ -788,6 +789,80 @@
 
   // φάκελος «Γρήγορη παραγγελία»: θυμάται αν ήταν ανοιχτός (7/11/2026)
   $id('spo-quick').addEventListener('toggle', () => { store.set('quickOpen', $id('spo-quick').open); });
+
+  // ---------- «Τελευταία αγορά» κατασκευαστή / προμηθευτή (εντολή χρήστη 23/12/2026) ----------
+  // ΜΟΝΟ ένδειξη: δεν αλλάζει ποσότητες, Excel ή αποστολή. Ημερομηνία = τελευταίο ολοκληρωμένο «Τιμ. Αγοράς» του SimplyPOS (μόνο ανάγνωση, fetch).
+  const lastBuy = (() => {
+    const LB_W = 60, LB_N = 13;            // 13 διαστήματα των 60 ημερών (~2 έτη)· το SimplyPOS δίνει έως 3 μήνες τη φορά
+    const done = {}, lists = {}, lines = {}; let P = null, turn = 0;
+    const us = (d) => `${pad(d.getMonth() + 1)}/${pad(d.getDate())}/${d.getFullYear()}`;
+    async function bills(vid, k) {
+      const key = vid + '|' + k; if (lists[key]) return lists[key];
+      const t = new Date(); t.setDate(t.getDate() + 1 - LB_W * k); const f = new Date(t); f.setDate(f.getDate() - LB_W);
+      const by = {};
+      for (let p = 1; p < 60; p++) {
+        const r = await fetch(`/Bills/BillListInfinite?page=${p}&DateFrom=${us(f)}&DateTo=${us(t)}&TotalAmount=0${vid ? '&VendorId=' + encodeURIComponent(vid) : ''}`, { credentials: 'same-origin' });
+        if (!r.ok) throw new Error('Σφάλμα λίστας αγορών (' + r.status + ')');
+        const doc = new DOMParser().parseFromString('<table><tbody>' + ((await r.json()).data || '') + '</tbody></table>', 'text/html');
+        const n0 = Object.keys(by).length;
+        doc.querySelectorAll('tr.parent').forEach((tr) => {
+          const c = [...tr.children].map((x) => x.textContent.replace(/\s+/g, ' ').trim()), g = (tr.innerHTML.match(/Purchase_ID=([0-9a-f-]{36})/i) || [])[1];
+          const m = (c[3] || '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+          if (g && m) by[g] = { g, no: c[0], sup: c[1], d: `${m[3]}-${pad(m[2])}-${pad(m[1])}`, ok: /^Τιμ\. Αγοράς/i.test(c[6] || '') && /ΟΛΟΚΛΗΡ/i.test(c[7] || '') };
+        });
+        if (Object.keys(by).length === n0) break;
+      }
+      return (lists[key] = Object.values(by).filter((b) => b.ok).sort((a, b) => (a.d < b.d ? 1 : a.d > b.d ? -1 : 0)));
+    }
+    async function codesOf(b) {            // κωδικοί ειδών της αγοράς (μόνο fetch — ποτέ άνοιγμα της σελίδας)
+      if (!lines[b.g]) {
+        const r = await fetch('/Bills/Edit?Purchase_ID=' + b.g, { credentials: 'same-origin' }); if (!r.ok) throw new Error('Σφάλμα αγοράς (' + r.status + ')');
+        lines[b.g] = [...(await r.text()).matchAll(/new LineItem\(\s*\d+\s*,\s*'([^']*)'\s*,\s*'[^']*'\s*,\s*'(?:[^'\\]|\\.)*'\s*,\s*[\d.]+\s*,\s*'([\d.\-]+)'/g)].filter((m) => Number(m[2]) > 0).map((m) => m[1]);
+      }
+      return lines[b.g];
+    }
+    async function find(brand, vid, alive, tick) {
+      let set = null;
+      if (brand) {
+        const [ids, pr] = await Promise.all([brandProductIds(brand), P || purchaseProducts(meta.active.id)]); P = pr;
+        set = new Set(P.filter((x) => x.pid && ids.has(String(x.pid).toLowerCase())).map((x) => String(x.cd)));
+        if (!set.size) return [];
+      }
+      for (let k = 0; k < LB_N; k++) {
+        const L = await bills(vid, k); if (!alive()) return null;
+        if (!set) { if (L.length) return L.filter((b) => b.d === L[0].d); continue; }
+        for (let i = 0; i < L.length;) {   // από τη νεότερη προς τα πίσω, 6-6· στο τέλος μαζί όλες οι αγορές της ίδιας ημέρας
+          let j = Math.min(L.length, i + 6); while (j < L.length && L[j].d === L[j - 1].d) j++;
+          const part = L.slice(i, j), hit = [];
+          for (let a = 0; a < part.length; a += 6) await Promise.all(part.slice(a, a + 6).map(async (b) => { if ((await codesOf(b)).some((c) => set.has(c))) hit.push(b); }));
+          if (!alive()) return null;
+          if (hit.length) { const d = hit.map((b) => b.d).sort().pop(); return hit.filter((b) => b.d === d); }
+          tick(part[part.length - 1].d); i = j;
+        }
+      }
+      return [];
+    }
+    async function show() {
+      const el = $id('spo-last'), brand = $id('spo-brand').value, vid = $id('spo-vendor').value, me = ++turn, key = brand + '|' + vid;
+      if (!brand && !vid) { el.style.display = 'none'; return; }
+      const name = [brand && (meta.brandName[brand] || brand), vid && (meta.vendors[vid] || vid)].filter(Boolean).join(' από ');
+      el.style.display = 'block'; el.innerHTML = `🕘 Τελευταία αγορά — ${esc(name)}: <i>ψάχνω…</i>`;
+      try {
+        const res = done[key] || await find(brand, vid, () => me === turn, (d) => { if (me === turn) el.innerHTML = `🕘 Τελευταία αγορά — ${esc(name)}: <i>ψάχνω… έως ${isoToGr(d)}</i>`; });
+        if (me !== turn || !res) return;
+        done[key] = res;
+        if (!res.length) { el.innerHTML = `🕘 Τελευταία αγορά — ${esc(name)}: <b>καμία τα τελευταία 2 έτη</b>`; return; }
+        const n = Math.round((Date.parse(isoOf(new Date())) - Date.parse(res[0].d)) / 864e5);
+        el.innerHTML = `🕘 Τελευταία αγορά — ${esc(name)}:<br><b style="font-size:15px">${isoToGr(res[0].d)}</b> (${n <= 0 ? 'σήμερα' : n === 1 ? 'χθες' : 'πριν από ' + n + ' ημέρες'})` +
+          res.slice(0, 3).map((b) => `<br>${esc(b.sup)}${b.no ? ' · τιμ. ' + esc(b.no) : ''}`).join('') + (res.length > 3 ? `<br>… και ${res.length - 3} ακόμη` : '');
+      } catch (e) { if (me === turn) el.innerHTML = `🕘 Τελευταία αγορά: δεν διαβάστηκε (${esc(e.message || e)}).`; }
+    }
+    return { show, hide() { turn++; $id('spo-last').style.display = 'none'; } };
+  })();
+  $id('spo-brand').addEventListener('change', lastBuy.show);
+  $id('spo-vendor').addEventListener('change', lastBuy.show);
+  $id('spo-adv').addEventListener('toggle', () => { if ($id('spo-adv').open && $id('spo-last').style.display === 'none') lastBuy.show(); });
+  panel.querySelectorAll('.qb button').forEach((b) => b.addEventListener('click', lastBuy.hide));   // τα γρήγορα κουμπιά αλλάζουν μόνα τους τις επιλογές
 
   // Γρήγορα κουμπιά: τελευταίες 7 ημέρες, ο προμηθευτής, «Φθηνότερος = ΟΧΙ», όλοι οι κατασκευαστές, καταχώρηση στο site
   panel.querySelectorAll('.qb button').forEach((b) => b.addEventListener('click', () => {
