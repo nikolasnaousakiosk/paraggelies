@@ -324,7 +324,7 @@
       ['Περίοδος πωλήσεων', `${isoToGr(o.from)} – ${isoToGr(o.to)}`],
       ['Πωλήσεις ΧΑΜΕΛΕΩΝ εκτός SimplyPOS', o.xamInfo || 'Δεν χρησιμοποιήθηκαν'],
       ['Αφαίρεση τρέχοντος αποθέματος', (o.subStock ? 'ΝΑΙ' : 'ΟΧΙ (ποσότητα = πωλήσεις)') + (o.safety ? ' · Όριο ασφαλείας: ΝΑΙ (τρέχον < όριο παραγγελίας → πωλήσεις περιόδου' + (o.subStock ? ' − τρέχον' : '') + ', κρατιέται η μεγαλύτερη ποσότητα)' : '')],
-      ['Τρέχον απόθεμα', o.wolfInfo ? `WOLF Σύνολο (Αποθήκη + Περίπτερο + Ληγμένα + Δρόμος) — ${o.wolfInfo}` : 'Δεν χρησιμοποιήθηκε'],
+      ['Τρέχον απόθεμα', o.wolfInfo ? `WOLF Σύνολο (Αποθήκη + Περίπτερο + Ληγμένα + Δρόμος) — ${o.wolfInfo}` : `ΚΕΝΟ — ${o.wolfWarn || 'δεν χρησιμοποιήθηκε'}`],
       ['Μ.Ο. πωλήσεων ίδιας περιόδου (έως 5 προηγούμενα έτη)', o.avg2y ? `ΝΑΙ — ${periods.yrs.join(' · ')} · διαιρείται με όσα έτη είχε πωλήσεις το είδος` : 'ΟΧΙ'],
       ['Φθηνότερος προμηθευτής', o.cheapest ? 'ΝΑΙ' : (o.vendor ? 'ΟΧΙ — είδη με κύριο προμηθευτή: ' + (meta.vendors[o.vendor] || o.vendor) : 'ΟΧΙ (κύριος προμηθευτής κάθε είδους)')],
       ['Παραγγελία μόνο αν πωλήσεις >', `${o.minSales} τεμ.`],
@@ -360,7 +360,7 @@
     const BLACK = { name: F }, HELP = { name: F, size: 8, color: { argb: 'FF808080' } };
     res.rows.forEach((r, i) => {
       const n = S + i;
-      const vals = [r.code, r.nm, r.q, r.gross, r.vn, r.cur, r.cstk, r.dstk, o.avg2y ? r4(r.yAvg) : '', o.avg2y ? r.yN : '', r4(r.base), r.cd, r4(r.cost), r.disc, r.net,
+      const vals = [r.code, r.nm, r.q, r.gross, r.vn, r.cur, o.wolf ? r.cstk : '', r.dstk, o.avg2y ? r4(r.yAvg) : '', o.avg2y ? r.yN : '', r4(r.base), r.cd, r4(r.cost), r.disc, r.net,
         r.val, r.vat, r.mvn, r.mnet == null ? '' : r.mnet, r.save == null ? '' : r.save, r.note, r.br || ''];
       const row = dt.getRow(n);
       vals.forEach((v, j) => { const c = row.getCell(j + 1); c.value = v; c.border = border; c.font = BLACK; });
@@ -703,12 +703,16 @@
 
   async function run(o, download) {
     if (!o.from || !o.to || o.from > o.to) throw new Error('Ελέγξτε τις ημερομηνίες (από ≤ έως).');
-    o.wolf = null; o.wolfInfo = '';
+    o.wolf = null; o.wolfInfo = ''; o.wolfWarn = '';
     if (o.subStock || o.safety || !o.overDesired) {   // χρειάζεται τρέχον απόθεμα → ΜΟΝΟ από WOLF
       const w = store.get('wolfStock', null);
       if (!w || !w.map) throw new Error('Λείπει το απόθεμα WOLF. Περάστε το αυτόματο (εργασία SERVER «Απόθεμα WOLF → Παραγγελίες») ή με το χέρι: DIAMONT → Διακίνηση (WOLF) → Απόθεμα → «Λήψη (CSV)» → «📂 Απόθεμα WOLF (CSV)» (Ρυθμίσεις, πεδίο 2). Το απόθεμα του SimplyPOS δεν χρησιμοποιείται.');
       if ((Date.now() - w.at) / 36e5 > 24) throw new Error(`Το απόθεμα WOLF είναι παλιό (${grDT(w.at)}). Η αυτόματη ενημέρωση του SERVER δεν έχει τρέξει — ελέγξτε ότι ο SERVER και ο Chrome είναι ανοιχτοί.`);
       o.wolf = w.map; o.wolfInfo = `${w.file || 'CSV'} · ${grDT(w.at)} · ${w.n} είδη`;
+    } else {   // οι ρυθμίσεις δεν το χρειάζονται για την ποσότητα → μπαίνει ΠΑΝΤΑ στη στήλη «Τρέχον απόθεμα» (εντολή χρήστη 23/12/2026)
+      const w = store.get('wolfStock', null);
+      if (w && w.map && (Date.now() - w.at) / 36e5 <= 24) { o.wolf = w.map; o.wolfInfo = `${w.file || 'CSV'} · ${grDT(w.at)} · ${w.n} είδη`; }
+      else o.wolfWarn = w && w.map ? `παλιό απόθεμα WOLF (${grDT(w.at)})` : 'λείπει το απόθεμα WOLF';   // στήλη κενή, όχι ψεύτικο 0
     }
     const NY = 5;   // Μ.Ο.: έως 5 προηγούμενα έτη
     const yrs = Array.from({ length: NY }, (_, i) => [isoShiftYear(o.from, -(i + 1)), isoShiftYear(o.to, -(i + 1))]);
@@ -816,6 +820,7 @@
       else msg(`<div class="big">✔ ${esc(fname)}</div>
         <div>${res.rows.length} είδη · ${fmtInt(sum((r) => r.q))} τεμ. · ${res.vorder.length} προμηθευτές</div>
         ${xamHtml(o)}
+        ${o.wolfWarn ? `<div style="margin-top:4px;padding:6px 8px;border-radius:6px;background:#fde2e2;color:#b71c1c">⚠ Η στήλη «Τρέχον απόθεμα» είναι κενή: ${esc(o.wolfWarn)}.</div>` : ''}
         ${res.rows.some((r) => r.ns) ? `<div style="margin-top:4px;padding:6px 8px;border-radius:6px;background:#fde2e2;color:#b71c1c">⚠ <b>${res.rows.filter((r) => r.ns).length} είδη κάτω από το όριο χωρίς πωλήσεις</b> — στο Excel με ποσότητα 0, σε κόκκινο. Δεν πάνε σε e-mail / καλάθι.</div>` : ''}
         <div>Καθαρή αξία <b>${fmtEur(sum((r) => r.val))}</b> · με ΦΠΑ <b>${fmtEur(sum((r) => r.gross))}</b></div>
         <table>${res.vorder.slice(0, 12).map((v) => `<tr><td>${esc(v)}</td><td class="r">${fmtEur(res.tot[v])}</td></tr>`).join('')}
