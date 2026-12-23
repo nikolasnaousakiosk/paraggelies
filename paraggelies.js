@@ -854,7 +854,7 @@
         if (!res.length) { el.innerHTML = `🕘 Τελευταία αγορά — ${esc(name)}: <b>καμία τα τελευταία 2 έτη</b>`; return; }
         const n = Math.round((Date.parse(isoOf(new Date())) - Date.parse(res[0].d)) / 864e5);
         el.innerHTML = `🕘 Τελευταία αγορά — ${esc(name)}:<br><b style="font-size:15px">${isoToGr(res[0].d)}</b> (${n <= 0 ? 'σήμερα' : n === 1 ? 'χθες' : 'πριν από ' + n + ' ημέρες'})` +
-          res.slice(0, 3).map((b) => `<br>${esc(b.sup)}${b.no ? ' · τιμ. ' + esc(b.no) : ''}`).join('') + (res.length > 3 ? `<br>… και ${res.length - 3} ακόμη` : '');
+          [...new Set(res.map((b) => `<br>${esc(b.sup)}${b.no ? ' · τιμ. ' + esc(b.no) : ''}`))].slice(0, 4).join('');
       } catch (e) { if (me === turn) el.innerHTML = `🕘 Τελευταία αγορά: δεν διαβάστηκε (${esc(e.message || e)}).`; }
     }
     return { show, hide() { turn++; $id('spo-last').style.display = 'none'; } };
